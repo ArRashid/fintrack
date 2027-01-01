@@ -29,7 +29,7 @@ jobs:
           packages: "platform-tools build-tools;36.0.0 ndk;28.2.13676358"
       - uses: flutter-actions/setup-flutter@v2
         with:
-          flutter-version: "3.50.4"
+          version: "3.50.4"
       - name: Tag and version must match, and the notes must exist
         run: |
           name=$(grep -oP '^version: \K[^+]+' pubspec.yaml)
