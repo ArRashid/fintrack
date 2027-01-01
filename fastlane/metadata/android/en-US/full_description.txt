@@ -1,0 +1,10 @@
+Ledger is a personal finance tracker built around the way people actually keep their books: accounts, From/To, categories, Need/Want/Obligation, payment modes and recurring flags.
+
+- Money in ₹ with Indian grouping (₹1,23,456.78).
+- Add transactions from dropdowns and suggestions — type, account, category, sub-category, payment mode and Need/Want/Obligation.
+- Import your existing book from an Excel (.xlsx) or CSV file with a Transactions sheet.
+- Store the ledger in Google Sheets (set up in the app) — new sheets are created clean, with headers only, never seeded with sample rows.
+- Overview shows balance, income/spent, spending by category, Needs/Wants/Obligations and account balances; Insights shows savings rate, top expenses and payment modes.
+- Budgets per category with spent/left progress.
+
+Free, open source, no account, no ads, no tracking.

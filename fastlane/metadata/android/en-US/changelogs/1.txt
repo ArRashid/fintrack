@@ -1,0 +1,1 @@
+First release. Personal finance tracker in ₹ with Indian grouping: accounts From/To, categories and sub-categories, Need/Want/Obligation, payment modes and recurring flags. Import data from Excel (.xlsx) or CSV Transactions sheets, store in Google Sheets (created clean, headers only), dropdown-driven entry with suggestions, budgets and insights.

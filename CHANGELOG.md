@@ -1,0 +1,21 @@
+# Changelog
+
+All notable changes to Ledger are documented here. The format is based on
+Keep a Changelog.
+
+## [Unreleased]
+
+### Added
+- App ID `io.github.arrashid.ledger`, version `0.1.0+1`.
+- Indian ₹ money (Indian grouping), workbook-shaped `Transaction`
+  (accounts From/To, category/sub-category, Need/Want/Obligation,
+  payment modes, recurring), dropdown-driven add-transaction sheet.
+- Import from Excel (.xlsx) / CSV — the workbook's `Transactions`
+  sheet — plus explicit-only sample data. Sheets are created clean
+  (tabs + headers only, never seeded).
+- Google Sheets as the database, set up in the app: Setup tab takes a
+  spreadsheet URL and a service-account JSON upload, then checks the
+  sheet and creates missing tabs/headers. `GoogleSheetsRepository`
+  reads both tabs on start and appends on add/import. Setup in
+  `docs/google-sheet-setup.md`.
+- `docs/runbook-ledger-release.md` (release steps not done yet).

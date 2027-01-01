@@ -1,0 +1,1 @@
+Personal finance tracker in ₹, with Google Sheets and Excel/CSV import.
