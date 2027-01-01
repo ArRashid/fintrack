@@ -8,7 +8,7 @@ void main() {
   testWidgets('starts empty and adds a ₹ transaction', (tester) async {
     await tester.pumpWidget(const LedgerApp());
 
-    expect(find.text('Ledger'), findsWidgets);
+    expect(find.text('FinTrack'), findsWidgets);
     expect(find.text('No transactions yet'), findsOneWidget);
 
     // Open the add sheet, fill note + amount, and submit.

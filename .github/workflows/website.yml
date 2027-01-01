@@ -1,4 +1,4 @@
-# Puts the folder website on https://arrashid.github.io/ledger/
+# Puts the folder website on https://arrashid.github.io/fintrack/
 name: Website
 
 on:

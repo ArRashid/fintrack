@@ -29,7 +29,7 @@ class LedgerApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Ledger',
+      title: 'FinTrack',
       theme: ThemeData(
         colorScheme: ColorScheme.dark(
           primary: _primary,
@@ -214,7 +214,7 @@ class _HomePageState extends State<_HomePage> {
     ];
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Ledger'),
+        title: const Text('FinTrack'),
         actions: [
           Padding(
             padding: const EdgeInsets.only(right: 12),

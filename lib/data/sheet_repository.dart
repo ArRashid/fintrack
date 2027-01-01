@@ -124,7 +124,7 @@ class GoogleSheetsRepository extends FinanceRepository {
         );
       }
       final created = await _request('POST', Uri.parse(_base), body: {
-        'properties': {'title': 'Ledger'},
+        'properties': {'title': 'FinTrack'},
       }) as Map<String, dynamic>;
       spreadsheetId = created['spreadsheetId'] as String;
     }

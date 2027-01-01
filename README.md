@@ -1,4 +1,4 @@
-# Ledger
+# FinTrack
 
 > Personal finance tracker in ₹ (Indian grouping), modelled on a
 > personal-finance workbook: accounts, From/To, categories, Need/Want/
@@ -11,7 +11,7 @@
 **App ID:** `io.github.arrashid.ledger` (fixed; never changes after first release).
 **Version:** `0.1.0+1` — released as `v0.1.0` on GitHub and in the
 F-Droid repo (`arrashid.gitlab.io/fdroid/repo`). Web page:
-`arrashid.github.io/ledger/` (Pages enablement still needed once).
+`arrashid.github.io/fintrack/` (Pages enablement still needed once).
 
 ## What it shows
 

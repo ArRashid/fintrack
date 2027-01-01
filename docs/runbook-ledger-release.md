@@ -1,4 +1,4 @@
-# Ledger release runbook
+# FinTrack release runbook
 
 Status: **released `0.1.0` (v0.1.0)** — GitHub release holds
 `Ledger-0.1.0.apk` (signed, cert SHA-256
@@ -20,7 +20,7 @@ Follow the shared rules in `K:\AiProject\Android\AGENTS.md` and
 2. Create signing key `ledger-release.keystore` + password file in
    `C:\Users\arras\Android\keys`; back both up to the private
    `ArRashid/signing-keys` repo and record the certificate SHA-256 there.
-3. Create GitHub repo `ArRashid/ledger`, set secrets
+3. Create GitHub repo `ArRashid/fintrack` (was `ArRashid/ledger`), set secrets
    `LEDGER_KEYSTORE_BASE64` / `LEDGER_KEYSTORE_PASSWORD`.
 4. Add `.github/workflows/release.yml` (Flutter), fastlane metadata,
    `website/` + `website.yml`, and the F-Droid entry in `fdroid/`.
@@ -33,4 +33,4 @@ Follow the shared rules in `K:\AiProject\Android\AGENTS.md` and
    the main feature on a phone (an emulator run is not a phone test).
 3. Commit, tag `v<version>`, push.
 4. Check GitHub workflow/release, then the GitLab F-Droid pipeline and
-   the `arrashid.github.io/ledger/` page.
+   the `arrashid.github.io/fintrack/` page.

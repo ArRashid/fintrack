@@ -1,4 +1,4 @@
-Ledger is a personal finance tracker built around the way people actually keep their books: accounts, From/To, categories, Need/Want/Obligation, payment modes and recurring flags.
+FinTrack is a personal finance tracker built around the way people actually keep their books: accounts, From/To, categories, Need/Want/Obligation, payment modes and recurring flags.
 
 - Money in ₹ with Indian grouping (₹1,23,456.78).
 - Add transactions from dropdowns and suggestions — type, account, category, sub-category, payment mode and Need/Want/Obligation.

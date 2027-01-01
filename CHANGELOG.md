@@ -1,6 +1,6 @@
 # Changelog
 
-All notable changes to Ledger are documented here. The format is based on
+All notable changes to FinTrack are documented here. The format is based on
 Keep a Changelog.
 
 ## [0.1.0] — 2027-01-01
