@@ -3,7 +3,7 @@
 All notable changes to Ledger are documented here. The format is based on
 Keep a Changelog.
 
-## [Unreleased]
+## [0.1.0] — 2027-01-01
 
 ### Added
 - App ID `io.github.arrashid.ledger`, version `0.1.0+1`.

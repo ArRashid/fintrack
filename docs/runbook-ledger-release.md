@@ -1,9 +1,14 @@
 # Ledger release runbook
 
-Status: **not released.** Unreleased `0.1.0+1`: Indian ₹ UI, workbook
-model, clean Sheets creation, Excel/CSV import. Verified by
-`flutter analyze` / `flutter test` / debug APK build only — no live
-Sheet, phone install, or F-Droid listing yet.
+Status: **released `0.1.0` (v0.1.0)** — GitHub release holds
+`Ledger-0.1.0.apk` (signed, cert SHA-256
+`80a8c841858f29f4c26d1ac540c47d4e3531993ed3d9e3464c58e9155d60ec06`),
+F-Droid index contains it. Verified: `flutter analyze` clean,
+17 tests pass, release APK built locally and checked (apksigner +
+zipalign), installed and run on the `nf36` emulator (empty state,
+import actions). The web page still needs Pages enabled once in the
+repo Settings (Source: GitHub Actions) — the workflow cannot create
+the Pages site itself; after that, re-run the Website workflow.
 
 Follow the shared rules in `K:\AiProject\Android\AGENTS.md` and
 `K:\AiProject\Android\ANDROID-RELEASE.md`.
