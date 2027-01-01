@@ -138,6 +138,74 @@ class _HomePageState extends State<_HomePage> {
     }
   }
 
+  Future<void> _editTransaction(Transaction existing) async {
+    final result = await showModalBottomSheet<Transaction>(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => AddTransactionSheet(existing: existing),
+    );
+    if (result == null) return;
+    setState(() => _transactions = _transactions
+        .map((t) => t.id == result.id ? result : t)
+        .toList());
+    try {
+      await _repository.updateTransaction(result);
+    } catch (error) {
+      if (mounted) setState(() => _error = error.toString());
+    }
+  }
+
+  Future<void> _deleteTransaction(Transaction transaction) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Delete transaction'),
+        content: Text(
+          'Delete ${transaction.displayTitle} '
+          '(${formatTransactionAmount(transaction)})?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    setState(() =>
+        _transactions = _transactions.where((t) => t.id != transaction.id).toList());
+    try {
+      await _repository.deleteTransaction(transaction.id);
+    } catch (error) {
+      if (mounted) setState(() => _error = error.toString());
+    }
+  }
+
+  Future<void> _saveBudget(Budget? existing) async {
+    final result = await showModalBottomSheet<Budget>(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => BudgetSheet(existing: existing),
+    );
+    if (result == null) return;
+    final updated = _budgets.map((b) =>
+        existing != null && b.category == existing.category ? result : b).toList();
+    final budgets = existing != null
+        ? updated
+        : [..._budgets, result];
+    setState(() => _budgets = budgets);
+    try {
+      await _repository.setBudgets(budgets);
+    } catch (error) {
+      if (mounted) setState(() => _error = error.toString());
+    }
+  }
+
   /// Picks a `.xlsx` / `.csv` (the workbook's Transactions sheet),
   /// previews the parsed rows, then imports them — no partial writes.
   Future<void> _importFile() async {
@@ -258,8 +326,15 @@ class _HomePageState extends State<_HomePage> {
         onImport: _importFile,
         onSample: _loadSampleData,
         onExport: _exportFile,
+        onEdit: _editTransaction,
+        onDelete: _deleteTransaction,
       ),
-      BudgetsPage(transactions: _transactions, budgets: _budgets),
+      BudgetsPage(
+        transactions: _transactions,
+        budgets: _budgets,
+        onAdd: () => _saveBudget(null),
+        onEdit: _saveBudget,
+      ),
       InsightsPage(
         transactions: _transactions,
         income: _income,
@@ -571,9 +646,16 @@ class _Stat extends StatelessWidget {
 }
 
 class TransactionTile extends StatelessWidget {
-  const TransactionTile({super.key, required this.transaction});
+  const TransactionTile({
+    super.key,
+    required this.transaction,
+    this.onEdit,
+    this.onDelete,
+  });
 
   final Transaction transaction;
+  final Future<void> Function(Transaction)? onEdit;
+  final Future<void> Function(Transaction)? onDelete;
 
   @override
   Widget build(BuildContext context) {
@@ -587,9 +669,26 @@ class TransactionTile extends StatelessWidget {
       leading: Icon(icon, color: color),
       title: Text(t.displayTitle),
       subtitle: Text('${t.fromAccount} → ${t.toAccount} · ${formatDate(t.date)}'),
-      trailing: Text(
-        formatTransactionAmount(t),
-        style: TextStyle(fontWeight: FontWeight.bold, color: color),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            formatTransactionAmount(t),
+            style: TextStyle(fontWeight: FontWeight.bold, color: color),
+          ),
+          if (onEdit != null)
+            IconButton(
+              icon: const Icon(Icons.edit),
+              tooltip: 'Edit',
+              onPressed: () => onEdit!(t),
+            ),
+          if (onDelete != null)
+            IconButton(
+              icon: const Icon(Icons.delete_outline),
+              tooltip: 'Delete',
+              onPressed: () => onDelete!(t),
+            ),
+        ],
       ),
     );
   }
@@ -602,12 +701,16 @@ class TransactionsPage extends StatefulWidget {
     required this.onImport,
     required this.onSample,
     required this.onExport,
+    required this.onEdit,
+    required this.onDelete,
   });
 
   final List<Transaction> transactions;
   final Future<void> Function() onImport;
   final Future<void> Function() onSample;
   final Future<void> Function() onExport;
+  final Future<void> Function(Transaction) onEdit;
+  final Future<void> Function(Transaction) onDelete;
 
   @override
   State<TransactionsPage> createState() => _TransactionsPageState();
@@ -617,6 +720,7 @@ class _TransactionsPageState extends State<TransactionsPage> {
   String _query = '';
   String _filter = 'All';
   String _category = 'All';
+  String _sort = 'Newest first';
 
   @override
   Widget build(BuildContext context) {
@@ -639,7 +743,12 @@ class _TransactionsPageState extends State<TransactionsPage> {
           t.category.toLowerCase().contains(_query.toLowerCase()) ||
           t.fromAccount.toLowerCase().contains(_query.toLowerCase());
       return matchesFilter && matchesCategory && matchesQuery;
-    }).toList();
+    }).toList()
+      ..sort((a, b) => switch (_sort) {
+            'Largest first' => b.amountCents.compareTo(a.amountCents),
+            'Smallest first' => a.amountCents.compareTo(b.amountCents),
+            _ => b.date.compareTo(a.date),
+          });
 
     return Column(
       children: [
@@ -698,13 +807,26 @@ class _TransactionsPageState extends State<TransactionsPage> {
             onChanged: (value) => setState(() => _category = value!),
           ),
         ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: DropdownButton<String>(
+            value: _sort,
+            items: ['Newest first', 'Largest first', 'Smallest first']
+                .map((s) => DropdownMenuItem(value: s, child: Text(s)))
+                .toList(),
+            onChanged: (value) => setState(() => _sort = value!),
+          ),
+        ),
         Expanded(
           child: filtered.isEmpty
               ? const Center(child: Text('No transactions match.'))
               : ListView.builder(
                   itemCount: filtered.length,
-                  itemBuilder: (_, index) =>
-                      TransactionTile(transaction: filtered[index]),
+                  itemBuilder: (_, index) => TransactionTile(
+                      transaction: filtered[index],
+                      onEdit: widget.onEdit,
+                      onDelete: widget.onDelete,
+                    ),
                 ),
         ),
       ],
@@ -713,28 +835,57 @@ class _TransactionsPageState extends State<TransactionsPage> {
 }
 
 class BudgetsPage extends StatelessWidget {
-  const BudgetsPage({super.key, required this.transactions, required this.budgets});
+  const BudgetsPage({
+    super.key,
+    required this.transactions,
+    required this.budgets,
+    required this.onAdd,
+    required this.onEdit,
+  });
 
   final List<Transaction> transactions;
   final List<Budget> budgets;
+  final Future<void> Function() onAdd;
+  final Future<void> Function(Budget?) onEdit;
 
   @override
   Widget build(BuildContext context) {
     if (budgets.isEmpty) {
-      return const Center(
-        child: Padding(
-          padding: EdgeInsets.all(16),
-          child: Text(
-            'No budgets yet. Budgets live in the Budgets tab of the sheet.',
-            textAlign: TextAlign.center,
+      return ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          const Text(
+            'No budgets yet.',
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
           ),
-        ),
+          const SizedBox(height: 8),
+          const Text(
+            'Set a monthly limit per category — shown against '
+            'what you have spent.',
+          ),
+          const SizedBox(height: 12),
+          FilledButton.icon(
+            icon: const Icon(Icons.add),
+            label: const Text('Add budget'),
+            onPressed: onAdd,
+          ),
+        ],
       );
     }
     return ListView.builder(
       padding: const EdgeInsets.all(16),
-      itemCount: budgets.length,
+      itemCount: budgets.length + 1,
       itemBuilder: (context, index) {
+        if (index == budgets.length) {
+          return Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: OutlinedButton.icon(
+              icon: const Icon(Icons.add),
+              label: const Text('Add budget'),
+              onPressed: onAdd,
+            ),
+          );
+        }
         final budget = budgets[index];
         final spent = transactions
             .where((t) => t.isExpense && t.category == budget.category)
@@ -756,14 +907,10 @@ class BudgetsPage extends StatelessWidget {
                         fontSize: 16,
                       ),
                     ),
-                    Text(
-                      over
-                          ? 'Over budget'
-                          : 'Left: ${formatMoneyUnsigned(budget.limitCents - spent)}',
-                      style: TextStyle(
-                        color: over ? Colors.redAccent : _accent,
-                        fontWeight: FontWeight.bold,
-                      ),
+                    IconButton(
+                      icon: const Icon(Icons.edit),
+                      tooltip: 'Edit budget',
+                      onPressed: () => onEdit(budget),
                     ),
                   ],
                 ),
@@ -788,6 +935,99 @@ class BudgetsPage extends StatelessWidget {
   }
 }
 
+/// Bottom-sheet budget form: category dropdown + ₹ limit.
+class BudgetSheet extends StatefulWidget {
+  const BudgetSheet({super.key, this.existing});
+
+  final Budget? existing;
+
+  @override
+  State<BudgetSheet> createState() => _BudgetSheetState();
+}
+
+class _BudgetSheetState extends State<BudgetSheet> {
+  final _amount = TextEditingController();
+  String _category = 'Food';
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.existing != null) {
+      _category = widget.existing!.category;
+      _amount.text = (widget.existing!.limitCents / 100).toString();
+    }
+  }
+
+  @override
+  void dispose() {
+    _amount.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final cents = parseAmountToCents(_amount.text);
+    if (cents == null) {
+      setState(() => _error = 'Enter a limit, e.g. 3000.');
+      return;
+    }
+    Navigator.pop(
+      context,
+      Budget(category: _category, limitCents: cents),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.only(
+        left: 16,
+        right: 16,
+        top: 16,
+        bottom: MediaQuery.of(context).viewInsets.bottom + 16,
+      ),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              widget.existing == null ? 'Add budget' : 'Edit budget',
+              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 12),
+            _labeledDropdown<String>(
+              label: 'Category',
+              value: _category,
+              items: FinanceCatalog.categories,
+              onChanged: (value) => setState(() => _category = value),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _amount,
+              decoration: const InputDecoration(
+                labelText: 'Monthly limit',
+                prefixText: '₹ ',
+                border: OutlineInputBorder(),
+              ),
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            ),
+            if (_error != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(_error!, style: const TextStyle(color: Colors.redAccent)),
+              ),
+            const SizedBox(height: 12),
+            FilledButton(
+              onPressed: _submit,
+              child: Text(widget.existing == null ? 'Add' : 'Save'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
 class InsightsPage extends StatelessWidget {
   const InsightsPage({
     super.key,
@@ -906,7 +1146,10 @@ Widget _labeledDropdown<T>({
 /// Bottom-sheet entry form: dropdown-driven, ₹ amounts, suggested
 /// accounts / categories / notes, quick-amount chips.
 class AddTransactionSheet extends StatefulWidget {
-  const AddTransactionSheet({super.key});
+  const AddTransactionSheet({super.key, this.existing});
+
+  /// When editing, the form opens pre-filled and keeps the same id.
+  final Transaction? existing;
 
   @override
   State<AddTransactionSheet> createState() => _AddTransactionSheetState();
@@ -929,6 +1172,26 @@ class _AddTransactionSheetState extends State<AddTransactionSheet> {
   bool _isRecurring = false;
   DateTime _date = DateTime.now();
   String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    final existing = widget.existing;
+    if (existing != null) {
+      _note.text = existing.note;
+      _amount.text = (existing.amountCents / 100).toString();
+      _type = existing.type;
+      _from = existing.fromAccount;
+      _to = existing.toAccount;
+      _category = existing.category;
+      _subCategory = existing.subCategory;
+      _spentFor = existing.spentFor;
+      _paymentMode = existing.paymentMode;
+      _needOrWant = existing.needOrWant;
+      _isRecurring = existing.isRecurring;
+      _date = existing.date;
+    }
+  }
 
   @override
   void dispose() {
@@ -967,7 +1230,8 @@ class _AddTransactionSheetState extends State<AddTransactionSheet> {
     Navigator.pop(
       context,
       Transaction(
-        id: 'new-${DateTime.now().millisecondsSinceEpoch}',
+        id: widget.existing?.id ??
+            'new-${DateTime.now().millisecondsSinceEpoch}',
         date: _date,
         amountCents: cents,
         note: _note.text.trim(),
@@ -1011,9 +1275,9 @@ class _AddTransactionSheetState extends State<AddTransactionSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Text(
-              'Add transaction',
-              style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+            Text(
+              widget.existing == null ? 'Add transaction' : 'Edit transaction',
+              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 12),
             Row(
@@ -1176,7 +1440,10 @@ class _AddTransactionSheetState extends State<AddTransactionSheet> {
             if (_error != null)
               Text(_error!, style: const TextStyle(color: Colors.redAccent)),
             const SizedBox(height: 12),
-            FilledButton(onPressed: _submit, child: const Text('Add')),
+            FilledButton(
+              onPressed: _submit,
+              child: Text(widget.existing == null ? 'Add' : 'Save'),
+            ),
           ],
         ),
       ),

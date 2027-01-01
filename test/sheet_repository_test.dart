@@ -1,8 +1,11 @@
 import 'dart:convert';
+import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 
+import 'package:ledger/data/dummy_data.dart';
 import 'package:ledger/data/sheet_config.dart';
 import 'package:ledger/data/sheet_repository.dart';
 import 'package:ledger/models/transaction.dart';
@@ -205,5 +208,105 @@ void main() {
     ]);
     final append = client.calls.singleWhere((c) => c.$2.path.endsWith(':append'));
     expect(jsonDecode(append.$3!)['values'].length, 2);
+  });
+
+  test('updateTransaction writes the row with the matching id', () async {
+    final client = _FakeClient({
+      'GET /v4/spreadsheets/sheet-1/values/Transactions!A:M': {
+        'values': [
+          _header,
+          ['2027-01-01', 5.0, 'One', 'Cash-In-Hand', 'Expense', 'Food',
+            'Daily Food', 'Self', 'Expense', 'Cash', 'Need', 'No', 'x1'],
+        ],
+      },
+    });
+    final repo = _repo(client);
+    await repo.updateTransaction(Transaction(
+      id: 'x1',
+      date: DateTime(2027, 1, 1),
+      amountCents: 700,
+      note: 'Edited',
+    ));
+    final put = client.calls.singleWhere((c) => c.$1 == 'PUT');
+    expect(put.$2.path, '/v4/spreadsheets/sheet-1/values/Transactions!A2:M2');
+    expect(jsonDecode(put.$3!)[ 'values'][0][1], 7.0);
+  });
+
+  test('deleteTransaction removes the row with the matching id', () async {
+    final client = _FakeClient({
+      'GET /v4/spreadsheets/sheet-1/values/Transactions!A:M': {
+        'values': [
+          _header,
+          ['2027-01-01', 5.0, 'One', 'Cash-In-Hand', 'Expense', 'Food',
+            'Daily Food', 'Self', 'Expense', 'Cash', 'Need', 'No', 'x1'],
+          ['2027-01-02', 6.0, 'Two', 'Cash-In-Hand', 'Expense', 'Food',
+            'Daily Food', 'Self', 'Expense', 'Cash', 'Need', 'No', 'x2'],
+        ],
+      },
+      'GET /v4/spreadsheets/sheet-1': {
+        'sheets': [
+          {'properties': {'title': 'Transactions', 'sheetId': 0}},
+          {'properties': {'title': 'Budgets', 'sheetId': 1}},
+        ],
+      },
+    });
+    await _repo(client).deleteTransaction('x2');
+    final batch = client.calls.singleWhere(
+      (c) => c.$2.path.endsWith(':batchUpdate'),
+    );
+    final dimension = jsonDecode(batch.$3!)[ 'requests'][0][ 'deleteDimension'];
+    expect(dimension[ 'range'][ 'startIndex'], 2);
+    expect(dimension[ 'range'][ 'endIndex'], 3);
+    expect(dimension[ 'range'][ 'sheetId'], 0);
+  });
+
+  test('setBudgets clears then writes header + budgets', () async {
+    final client = _FakeClient({});
+    await _repo(client).setBudgets([
+      Budget(category: 'Food', limitCents: 300000),
+    ]);
+    final paths = client.calls.map((c) => c.$2.path).toList();
+    expect(paths, [
+      '/v4/spreadsheets/sheet-1/values/Budgets!A:B:clear',
+      '/v4/spreadsheets/sheet-1/values/Budgets!A1:B2',
+    ]);
+  });
+
+  test('LocalRepository updates and deletes, persisted to disk', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    final dir = await Directory.systemTemp.createTemp();
+    TestWidgetsFlutterBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+      const MethodChannel('plugins.flutter.io/path_provider'),
+      (call) async => dir.path,
+    );
+    addTearDown(() {
+      TestWidgetsFlutterBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(
+            const MethodChannel('plugins.flutter.io/path_provider'),
+            null,
+          );
+      dir.deleteSync(recursive: true);
+    });
+    final repo = LocalRepository();
+    await repo.appendTransaction(Transaction(
+      id: 'x1',
+      date: DateTime(2027, 1, 1),
+      amountCents: 500,
+      note: 'One',
+    ));
+    await repo.updateTransaction(Transaction(
+      id: 'x1',
+      date: DateTime(2027, 1, 1),
+      amountCents: 900,
+      note: 'Edited',
+    ));
+    var all = await repo.fetchAll();
+    expect(all.transactions.single.amountCents, 900);
+    // A fresh repository loads the same data from disk.
+    final reloaded = LocalRepository();
+    expect((await reloaded.fetchAll()).transactions.single.note, 'Edited');
+    await reloaded.deleteTransaction('x1');
+    expect((await reloaded.fetchAll()).transactions, isEmpty);
   });
 }

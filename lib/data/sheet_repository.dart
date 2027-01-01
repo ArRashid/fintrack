@@ -1,7 +1,9 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:googleapis_auth/auth_io.dart';
 import 'package:http/http.dart' as http;
+import 'package:path_provider/path_provider.dart';
 
 import '../models/transaction.dart';
 import 'catalog.dart';
@@ -15,6 +17,12 @@ abstract class FinanceRepository {
   Future<({List<Transaction> transactions, List<Budget> budgets})> fetchAll();
   Future<void> appendTransaction(Transaction transaction);
   Future<void> importTransactions(List<Transaction> rows);
+  /// Replaces the row with the same [_UniqueIdentifier] in place.
+  Future<void> updateTransaction(Transaction transaction);
+  /// Removes the row with the given [_UniqueIdentifier].
+  Future<void> deleteTransaction(String id);
+  /// Replaces all budgets (the Budgets tab is small; rewrite it whole).
+  Future<void> setBudgets(List<Budget> budgets);
   /// Explicit user action: writes the sample rows. Never called implicitly.
   Future<void> loadSampleData();
 }
@@ -24,32 +32,105 @@ abstract class FinanceRepository {
 class LocalRepository extends FinanceRepository {
   List<Transaction> _transactions = [];
   List<Budget> _budgets = [];
+  bool _loaded = false;
+
+  /// Local data survives restart: persisted as JSON in the app's
+  /// documents directory, loaded lazily on first fetch.
+  Future<File> get _file async {
+    final dir = await getApplicationDocumentsDirectory();
+    return File('${dir.path}/local_data.json');
+  }
+
+  Future<void> _loadOnce() async {
+    if (_loaded) return;
+    _loaded = true;
+    try {
+      final file = await _file;
+      if (!await file.exists()) return;
+      final data = jsonDecode(await file.readAsString());
+      _transactions = (data['transactions'] as List<dynamic>?)
+              ?.map((row) => transactionFromRow(row as Map<String, dynamic>))
+              .toList()
+          ?? [];
+      _budgets = (data['budgets'] as List<dynamic>?)
+              ?.map((row) => Budget(
+                    category: (row as Map<String, dynamic>)['category']
+                        .toString(),
+                    limitCents: (row['limit_cents'] as num).toInt(),
+                  ))
+              .toList()
+          ?? [];
+    } catch (_) {
+      // Corrupt local file: start clean rather than crash.
+    }
+  }
+
+  Future<void> _save() async {
+    final file = await _file;
+    await file.writeAsString(jsonEncode({
+      'transactions': _transactions.map(transactionToRow).toList(),
+      'budgets': _budgets
+          .map((b) => {'category': b.category, 'limit_cents': b.limitCents})
+          .toList(),
+    }));
+  }
 
   @override
   Future<String> ensureSheet() async => 'local';
 
   @override
-  Future<({List<Transaction> transactions, List<Budget> budgets})> fetchAll() async =>
-      (transactions: _transactions, budgets: _budgets);
+  Future<({List<Transaction> transactions, List<Budget> budgets})> fetchAll() async {
+    await _loadOnce();
+    return (transactions: _transactions, budgets: _budgets);
+  }
 
   @override
   Future<void> appendTransaction(Transaction transaction) async {
+    await _loadOnce();
     _transactions = [..._transactions, transaction];
+    await _save();
+  }
+
+  @override
+  Future<void> updateTransaction(Transaction transaction) async {
+    await _loadOnce();
+    _transactions = _transactions
+        .map((t) => t.id == transaction.id ? transaction : t)
+        .toList();
+    await _save();
+  }
+
+  @override
+  Future<void> deleteTransaction(String id) async {
+    await _loadOnce();
+    _transactions = _transactions.where((t) => t.id != id).toList();
+    await _save();
+  }
+
+  @override
+  Future<void> setBudgets(List<Budget> budgets) async {
+    await _loadOnce();
+    _budgets = budgets;
+    await _save();
   }
 
   @override
   Future<void> importTransactions(List<Transaction> rows) async {
+    await _loadOnce();
     final existing = _transactions.map((t) => t.id).toSet();
     _transactions = [
       ..._transactions,
       ...rows.where((t) => !existing.contains(t.id)),
     ];
+    await _save();
   }
 
   @override
   Future<void> loadSampleData() async {
+    await _loadOnce();
     await importTransactions(DummyData.transactions);
     _budgets = DummyData.budgets;
+    await _save();
   }
 }
 
@@ -272,6 +353,77 @@ class GoogleSheetsRepository extends FinanceRepository {
       DummyData.budgets
           .map((b) => {'category': b.category, 'limit_cents': b.limitCents})
           .toList(),
+    );
+  }
+
+  /// 1-based sheet row of the transaction with [id], or null.
+  Future<int?> _findRow(String id) async {
+    final rows = await _readValues('Transactions!A:M');
+    for (var i = 0; i < rows.length; i++) {
+      final row = rows[i];
+      if (row.length > 12 && row[12].toString() == id) return i + 1;
+    }
+    return null;
+  }
+
+  @override
+  Future<void> updateTransaction(Transaction transaction) async {
+    final row = await _findRow(transaction.id);
+    if (row == null) {
+      throw SheetException('Transaction ${transaction.id} not found.');
+    }
+    await _writeValues(
+      'Transactions!A$row:M$row',
+      [transactionToRow(transaction).values.toList()],
+    );
+  }
+
+  @override
+  Future<void> deleteTransaction(String id) async {
+    final row = await _findRow(id);
+    if (row == null) return;
+    await _request(
+      'POST',
+      Uri.parse('$_base/$spreadsheetId:batchUpdate'),
+      body: {
+        'requests': [
+          {
+            'deleteDimension': {
+              'range': {
+                'sheetId': await _sheetId('Transactions'),
+                'dimension': 'ROWS',
+                'startIndex': row - 1,
+                'endIndex': row,
+              },
+            },
+          },
+        ],
+      },
+    );
+  }
+
+  Future<int> _sheetId(String title) async {
+    final metadata = await _getMetadata() as Map<String, dynamic>;
+    for (final sheet in (metadata['sheets'] as List<dynamic>)) {
+      final properties = (sheet as Map<String, dynamic>)['properties']
+          as Map<String, dynamic>;
+      if (properties['title'] == title) return properties['sheetId'] as int;
+    }
+    throw SheetException('Tab $title missing.');
+  }
+
+  @override
+  Future<void> setBudgets(List<Budget> budgets) async {
+    await _request(
+      'POST',
+      Uri.parse('$_base/$spreadsheetId/values/Budgets!A:B:clear'),
+    );
+    await _writeValues(
+      'Budgets!A1:B${budgets.length + 1}',
+      [
+        budgetsHeader,
+        for (final b in budgets) [b.category, b.limitCents],
+      ],
     );
   }
 
