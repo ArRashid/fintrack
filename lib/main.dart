@@ -3,9 +3,12 @@ import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:share_plus/share_plus.dart';
 
 import 'data/catalog.dart';
 import 'data/dummy_data.dart';
+import 'data/exporter.dart';
 import 'data/importer.dart';
 import 'data/sheet_config.dart';
 import 'data/sheet_repository.dart';
@@ -169,6 +172,60 @@ class _HomePageState extends State<_HomePage> {
     }
   }
 
+  /// Exports the current transactions in the exact format the importer
+  /// reads (Transactions sheet, CSV or XLSX), via the share sheet.
+  Future<void> _exportFile() async {
+    if (_transactions.isEmpty) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Nothing to export yet.')),
+        );
+      }
+      return;
+    }
+    final format = await showDialog<String>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: const Text('Export transactions'),
+        children: [
+          SimpleDialogOption(
+            child: const Text('Excel (.xlsx) — Transactions sheet'),
+            onPressed: () => Navigator.pop(context, 'xlsx'),
+          ),
+          SimpleDialogOption(
+            child: const Text('CSV (.csv)'),
+            onPressed: () => Navigator.pop(context, 'csv'),
+          ),
+        ],
+      ),
+    );
+    if (format == null) return;
+    try {
+      final dir = await getTemporaryDirectory();
+      final name = 'FinTrack-${formatDate(DateTime.now()).replaceAll(' ', '-')}'
+          '.$format';
+      final bytes = format == 'xlsx'
+          ? TransactionsExporter.toXlsx(_transactions)
+          : utf8.encode(TransactionsExporter.toCsv(_transactions));
+      final file = File('${dir.path}/$name')..writeAsBytesSync(bytes);
+      await SharePlus.instance.share(
+        ShareParams(
+          files: [
+            XFile(
+              file.path,
+              mimeType: format == 'xlsx'
+                  ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+                  : 'text/csv',
+            ),
+          ],
+          subject: 'FinTrack export',
+        ),
+      );
+    } catch (error) {
+      if (mounted) setState(() => _error = error.toString());
+    }
+  }
+
   Future<void> _loadSampleData() async {
     try {
       await _repository.loadSampleData();
@@ -194,11 +251,13 @@ class _HomePageState extends State<_HomePage> {
         onImport: _importFile,
         onSample: _loadSampleData,
         onAdd: _addTransaction,
+        onExport: _exportFile,
       ),
       TransactionsPage(
         transactions: _transactions,
         onImport: _importFile,
         onSample: _loadSampleData,
+        onExport: _exportFile,
       ),
       BudgetsPage(transactions: _transactions, budgets: _budgets),
       InsightsPage(
@@ -341,6 +400,7 @@ class OverviewPage extends StatelessWidget {
     required this.onImport,
     required this.onSample,
     required this.onAdd,
+    required this.onExport,
   });
 
   final List<Transaction> transactions;
@@ -350,6 +410,7 @@ class OverviewPage extends StatelessWidget {
   final Future<void> Function() onImport;
   final Future<void> Function() onSample;
   final Future<void> Function() onAdd;
+  final Future<void> Function() onExport;
 
   @override
   Widget build(BuildContext context) {
@@ -479,6 +540,12 @@ class OverviewPage extends StatelessWidget {
         const SizedBox(height: 8),
         for (final t in transactions.reversed.take(5))
           TransactionTile(transaction: t),
+        const SizedBox(height: 16),
+        OutlinedButton.icon(
+          icon: const Icon(Icons.file_download),
+          label: const Text('Export CSV / Excel'),
+          onPressed: onExport,
+        ),
       ],
     );
   }
@@ -534,11 +601,13 @@ class TransactionsPage extends StatefulWidget {
     required this.transactions,
     required this.onImport,
     required this.onSample,
+    required this.onExport,
   });
 
   final List<Transaction> transactions;
   final Future<void> Function() onImport;
   final Future<void> Function() onSample;
+  final Future<void> Function() onExport;
 
   @override
   State<TransactionsPage> createState() => _TransactionsPageState();
@@ -574,6 +643,24 @@ class _TransactionsPageState extends State<TransactionsPage> {
 
     return Column(
       children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  '${widget.transactions.length} transactions',
+                  style: const TextStyle(fontWeight: FontWeight.bold),
+                ),
+              ),
+              OutlinedButton.icon(
+                icon: const Icon(Icons.file_download),
+                label: const Text('Export'),
+                onPressed: widget.onExport,
+              ),
+            ],
+          ),
+        ),
         Padding(
           padding: const EdgeInsets.all(16),
           child: TextField(
