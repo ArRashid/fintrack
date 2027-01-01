@@ -3,6 +3,16 @@
 All notable changes to FinTrack are documented here. The format is based on
 Keep a Changelog.
 
+## [0.1.2] — 2027-01-01
+
+### Added
+- Edit and delete transactions from the Transactions tab (Sheets rows
+  updated in place by `_UniqueIdentifier`).
+- Add and edit budgets (category dropdown + monthly ₹ limit).
+- Sort transactions: newest, largest, smallest.
+- Local data persists across restarts (JSON in the app's documents
+  directory).
+
 ## [0.1.1] — 2027-01-01
 
 ### Added

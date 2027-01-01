@@ -1,0 +1,1 @@
+Maintain your records easily: edit or delete any transaction from the Transactions tab, add and edit budgets per category, sort by newest, largest or smallest, and local data now survives restarts.
