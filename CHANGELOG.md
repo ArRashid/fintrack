@@ -3,6 +3,13 @@
 All notable changes to FinTrack are documented here. The format is based on
 Keep a Changelog.
 
+## [0.1.1] — 2027-01-01
+
+### Added
+- Export transactions as CSV or Excel (.xlsx) in the exact format the
+  importer reads: the workbook's `Transactions` sheet (15 columns).
+  Export from the Overview and Transactions tabs, via the share sheet.
+
 ## [0.1.0] — 2027-01-01
 
 ### Added
